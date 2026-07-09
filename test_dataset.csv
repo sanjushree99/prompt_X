@@ -1,0 +1,11 @@
+Date,Product,Category,Sales,Quantity,MissingCol
+2026-01-01,Product A,Electronics,120.50,2,High
+2026-01-02,Product B,Electronics,250.00,5,
+2026-01-03,Product C,Clothing,45.00,1,Low
+2026-01-04,Product D,Clothing,89.90,3,Medium
+2026-01-05,,Electronics,15.50,1,
+2026-01-06,Product A,Electronics,120.50,2,High
+2026-01-07,Product B,,250.00,5,Medium
+2026-01-08,Product C,Clothing,,1,
+2026-01-09,Product D,Clothing,89.90,,Low
+2026-01-10,Product E,Electronics,500.00,10,High

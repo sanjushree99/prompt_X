@@ -7,9 +7,12 @@
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='promptx-logo.svg') }}" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    html { font-feature-settings: "cv11","ss01"; }
+  </style>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=2" />
   <script>
     (function() {
       const savedTheme = localStorage.getItem('theme');
@@ -255,11 +258,11 @@
               <p id="dbDatasetMeta">Interactive visual analysis and statistical insights</p>
             </div>
             
-            <div class="db-header-actions" style="display: flex; align-items: center; gap: 1rem;">
+            <div class="db-header-actions">
               <!-- Sheet selection dropdown (visible if workbook has sheets) -->
               <div class="db-sheet-select-wrap" id="dbSheetSelectWrap" style="display: none;">
-                <label for="dbSheetSelector" style="font-size: 12px; font-weight: 600; color: var(--text-muted); margin-right: 6px;">Active Sheet:</label>
-                <select id="dbSheetSelector" class="overview-export-select" style="min-width: 150px;" onchange="onDashboardSheetChanged()">
+                <label for="dbSheetSelector" class="db-sheet-select-label">Active Sheet:</label>
+                <select id="dbSheetSelector" class="overview-export-select db-sheet-selector" onchange="onDashboardSheetChanged()">
                 </select>
               </div>
               
@@ -279,57 +282,86 @@
           <div id="dbError" class="overview-error" style="display:none;"></div>
 
           <!-- Dashboard Main Content -->
-          <div id="dbContent" style="display:none; padding: 0 1.5rem 2.5rem 1.5rem;">
+          <div id="dbContent" class="db-content-area" style="display:none;">
             
             <!-- Filters breadcrumb & clear filters -->
-            <div class="db-filters-bar" id="dbFiltersBar" style="display: none; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--surface-2); border-radius: var(--radius-sm); border: 1px solid var(--border); margin-bottom: 1.5rem; font-size: 13px;">
-              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <span style="font-weight: 600; color: var(--text-secondary);"><i class="ti ti-filter" style="margin-right: 4px;"></i>Active Filters:</span>
-                <div id="dbActiveFilterChips" style="display: flex; gap: 6px; flex-wrap: wrap;"></div>
+            <div class="db-filters-bar" id="dbFiltersBar" style="display: none;">
+              <div class="db-filters-left">
+                <span class="db-filters-title"><i class="ti ti-filter"></i>Active Filters:</span>
+                <div id="dbActiveFilterChips" class="db-active-filter-chips"></div>
               </div>
-              <button class="rm-cancel-btn" style="padding: 4px 10px; font-size: 12px; margin: 0; background: transparent; border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer;" onclick="clearAllDashboardFilters()">
+              <button class="db-clear-filters-btn" onclick="clearAllDashboardFilters()">
                 <i class="ti ti-filter-off"></i> Clear All
               </button>
             </div>
 
+            <!-- AI Executive Summary Card -->
+            <div class="db-exec-summary-card" id="dbExecSummaryCard" style="display: none; margin-bottom: 24px; padding: 18px 20px; border-radius: var(--radius); border: 1px solid var(--border); background: color-mix(in srgb, var(--primary) 5%, var(--surface));">
+              <div style="display: flex; gap: 12px; align-items: flex-start;">
+                <span style="font-size: 20px; color: var(--primary);"><i class="ti ti-sparkles"></i></span>
+                <div>
+                  <h3 style="font-size: var(--fs-body-medium); font-weight: var(--fw-semibold); margin-bottom: 4px; color: var(--text);">AI Executive Summary</h3>
+                  <p id="dbExecSummaryText" style="font-size: var(--fs-body-medium); line-height: var(--lh-body); color: var(--text-secondary); margin: 0;"></p>
+                </div>
+              </div>
+            </div>
+
             <!-- KPI Cards deck -->
-            <div class="overview-stat-grid" id="dbKpiDeck" style="margin-bottom: 1.5rem;">
+            <div class="overview-stat-grid" id="dbKpiDeck">
               <!-- KPI Cards will be populated here -->
             </div>
 
             <!-- Two Column Layout: Charts (2/3) + Insights (1/3) -->
-            <div class="db-grid-layout" style="margin-bottom: 1.5rem; align-items: start;">
+            <div class="db-grid-layout">
               
               <!-- Charts grid column -->
-              <div class="db-charts-panel" style="display: flex; flex-direction: column; gap: 1.5rem;">
-                <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem;">
-                  <h2 style="font-size: 1.25rem; font-weight: 600; color: var(--text);"><i class="ti ti-chart-bar" style="margin-right: 6px;"></i>Recommended Visualizations</h2>
-                  <span style="font-size: 12px; color: var(--text-muted);">Click on chart segments to cross-filter</span>
+              <div class="db-charts-panel">
+                <div class="db-panel-header">
+                  <h2 class="db-panel-title"><i class="ti ti-chart-bar"></i>Recommended Visualizations</h2>
+                  <span class="db-panel-subtitle">Click on chart segments to cross-filter</span>
                 </div>
                 
-                <div id="dbChartsGrid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem;">
+                <div id="dbChartsGrid">
                   <!-- Charts dynamically populated here -->
                 </div>
               </div>
 
               <!-- Insights column -->
-              <div class="db-insights-panel" style="background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.5rem; display: flex; flex-direction: column; gap: 1rem;">
-                <div style="border-bottom: 1px solid var(--border); padding-bottom: 0.5rem;">
-                  <h2 style="font-size: 1.25rem; font-weight: 600; color: var(--text);"><i class="ti ti-bulb" style="margin-right: 6px;"></i>Key Insights</h2>
-                  <p style="font-size: 12px; color: var(--text-muted); margin: 4px 0 0 0;">Statistically calculated trends and quality alerts</p>
+              <div class="db-insights-panel">
+                <div class="db-panel-header">
+                  <h2 class="db-panel-title"><i class="ti ti-bulb"></i>Key Insights</h2>
+                  <p class="db-panel-subtitle">Statistically calculated trends and quality alerts</p>
                 </div>
                 
-                <div id="dbInsightsList" style="display: flex; flex-direction: column; gap: 1rem;">
+                <div id="dbInsightsList" class="db-insights-list">
                   <!-- Insights cards dynamically populated here -->
+                </div>
+
+                <!-- Data Quality & Clean Recommendations -->
+                <div class="db-quality-panel" style="margin-top: 24px; border-top: 1px solid var(--border); padding-top: 20px;">
+                  <div class="db-panel-header" style="margin-bottom: 12px;">
+                    <h2 class="db-panel-title"><i class="ti ti-shield-check"></i>Data Quality Profile</h2>
+                    <p class="db-panel-subtitle">Overall trust score and suggested quick fixes</p>
+                  </div>
+                  <div class="db-quality-score-wrap" style="display: flex; align-items: center; gap: 12px; margin-bottom: 16px;">
+                    <div class="db-quality-radial" id="dbQualityRadial" style="font-size: var(--fs-h2); font-weight: var(--fw-bold); color: var(--success, #059669);">--</div>
+                    <div>
+                      <div style="font-weight: var(--fw-semibold); font-size: var(--fs-body-medium); color: var(--text);">Trust Score</div>
+                      <div style="font-size: var(--fs-caption); color: var(--text-muted);" id="dbQualityStatus">Calculating...</div>
+                    </div>
+                  </div>
+                  <div class="db-recs-list" id="dbQualityRecsList" style="display: flex; flex-direction: column; gap: 8px;">
+                    <!-- Dynamic cleaning recommendations go here -->
+                  </div>
                 </div>
               </div>
 
             </div>
 
             <!-- Drill-down Details Table -->
-            <section class="overview-section" style="margin-top: 2rem;">
-              <div class="overview-section-heading" style="margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
-                <div style="display: flex; align-items: center; gap: 10px;">
+            <section class="overview-section db-preview-section">
+              <div class="overview-section-heading has-actions">
+                <div class="overview-heading-left">
                   <span><i class="ti ti-table"></i></span>
                   <div>
                     <h2>Source Data Preview</h2>
@@ -338,14 +370,14 @@
                 </div>
                 
                 <!-- Table actions -->
-                <div class="db-table-toolbar" style="display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap;">
-                  <div class="rm-search-wrap" style="margin: 0; min-width: 200px;">
+                <div class="db-table-toolbar">
+                  <div class="rm-search-wrap db-table-search">
                     <i class="ti ti-search rm-search-icon"></i>
                     <input type="text" id="dbTableSearchInput" class="rm-search-input" placeholder="Search rows..." oninput="onDashboardTableSearch()" />
                   </div>
                   
-                  <div class="overview-export-actions" style="margin: 0;">
-                    <button class="overview-export-btn" type="button" onclick="exportDashboardTable()" style="height: 38px; padding: 0 12px;">
+                  <div class="overview-export-actions no-margin">
+                    <button class="overview-export-btn db-export-btn" type="button" onclick="exportDashboardTable()">
                       <i class="ti ti-download"></i> Export Data
                     </button>
                   </div>
@@ -353,7 +385,7 @@
               </div>
 
               <!-- Table Wrap -->
-              <div class="overview-table-wrap" style="max-height: 400px; overflow-y: auto;">
+              <div class="overview-table-wrap db-table-wrap">
                 <table class="overview-schema-table" id="dbTable">
                   <thead id="dbTableHead"></thead>
                   <tbody id="dbTableBody"></tbody>
@@ -361,12 +393,12 @@
               </div>
               
               <!-- Pagination -->
-              <div class="db-table-pagination" style="display: flex; justify-content: space-between; align-items: center; padding-top: 1rem; border-top: 1px solid var(--border); font-size: 13px; color: var(--text-secondary);">
+              <div class="db-table-pagination">
                 <div id="dbTableTotalCount">Showing 0 of 0 entries</div>
-                <div style="display: flex; gap: 8px; align-items: center;">
-                  <button class="rm-cancel-btn" style="padding: 4px 10px; font-size: 12px; margin: 0; cursor: pointer;" id="dbTablePrevBtn" onclick="changeDashboardPage(-1)">Previous</button>
+                <div class="db-pagination-controls">
+                  <button class="db-page-btn" id="dbTablePrevBtn" onclick="changeDashboardPage(-1)">Previous</button>
                   <span id="dbTablePageIndicator">Page 1 of 1</span>
-                  <button class="rm-cancel-btn" style="padding: 4px 10px; font-size: 12px; margin: 0; cursor: pointer;" id="dbTableNextBtn" onclick="changeDashboardPage(1)">Next</button>
+                  <button class="db-page-btn" id="dbTableNextBtn" onclick="changeDashboardPage(1)">Next</button>
                 </div>
               </div>
             </section>
@@ -388,40 +420,40 @@
               <p id="insDatasetMeta">Fact-based, precise observations on what happened, diagnostic drivers, and forecasted risk trajectories.</p>
             </div>
             
-            <div class="db-header-actions" style="display: flex; align-items: center; gap: 1rem;">
-              <span id="insLastUpdated" style="font-size: 12px; color: var(--text-muted);">Last Updated: —</span>
+            <div class="db-header-actions">
+              <span id="insLastUpdated" class="ins-last-updated">Last Updated: —</span>
               <button class="overview-close-btn" type="button" onclick="closeInsightsPage()" aria-label="Return to chat">
                 <i class="ti ti-x"></i>
               </button>
             </div>
           </div>
 
-          <div id="insightsLoading" class="overview-loading" style="display:flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; padding: 4rem 2rem;">
+          <div id="insightsLoading" class="overview-loading ins-loader-container">
             <span class="overview-spinner"></span>
-            <div id="insightsLoadingStatus" class="insights-loading-status" style="font-size: 1.1rem; font-weight: 500; color: var(--text-secondary);">Analyzing dataset...</div>
-            <div class="loading-bar-container" style="width: 200px; height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; position: relative;">
-              <div class="loading-bar-fill" id="insightsLoadingBar" style="width: 10%; height: 100%; background: var(--primary); transition: width 0.3s ease; position: absolute; left: 0; top: 0;"></div>
+            <div id="insightsLoadingStatus" class="insights-loading-status">Analyzing dataset...</div>
+            <div class="loading-bar-container">
+              <div class="loading-bar-fill" id="insightsLoadingBar" style="width: 10%;"></div>
             </div>
           </div>
 
-          <div id="insightsError" class="overview-error" style="display:none; padding: 2rem; border-radius: var(--radius); background: var(--error-bg); border: 1px solid var(--error); color: var(--error); margin: 2rem;"></div>
+          <div id="insightsError" class="ins-error-container"></div>
 
-          <div id="insightsContent" style="display:none; padding: 0 1.5rem 2.5rem 1.5rem;">
+          <div id="insightsContent" class="db-content-area" style="display:none;">
             
             <!-- Trust Profile Score Banner -->
-            <div id="insTrustBanner" style="display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; border-radius: var(--radius); border: 1px solid var(--border); margin-bottom: 1.5rem; font-size: 14px; background: var(--surface);">
-              <div style="display: flex; align-items: center; gap: 12px;">
-                <div id="insTrustScoreIcon" style="width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--primary-dim); color: var(--primary); font-weight: 700; font-size: 15px; border: 2px solid var(--primary);">100%</div>
+            <div id="insTrustBanner" class="ins-trust-banner">
+              <div class="ins-trust-left">
+                <div id="insTrustScoreIcon" class="ins-trust-score-icon">100%</div>
                 <div>
-                  <strong style="color: var(--text); font-size: 14px;">Data Trust & Reliability Score</strong>
-                  <span id="insTrustScoreText" style="display: block; font-size: 12px; color: var(--text-muted); margin-top: 3px;">Completeness, unique values, and formatting parameters verified.</span>
+                  <strong class="ins-trust-title">Data Trust & Reliability Score</strong>
+                  <span id="insTrustScoreText" class="ins-trust-desc">Completeness, unique values, and formatting parameters verified.</span>
                 </div>
               </div>
-              <div id="insForecastSafetyBadge" class="confidence-badge confidence-high" style="font-size: 11px; padding: 4px 10px; border-radius: var(--radius-sm); font-weight: 600;">Forecast Safe</div>
+              <div id="insForecastSafetyBadge" class="confidence-badge confidence-high">Forecast Safe</div>
             </div>
 
             <!-- SECTION 1: Dataset Summary -->
-            <div class="insights-section" style="margin-bottom: 2rem;">
+            <div class="insights-section">
               <div class="insights-hero-card">
                 <div class="insights-hero-header">
                   <div class="insights-badge"><i class="ti ti-activity"></i> Dataset Profile</div>
@@ -450,18 +482,18 @@
                   </div>
                 </div>
                 
-                <div class="insights-meta-details-row" style="margin-top: 1.5rem; display: flex; flex-direction: column; gap: 1rem; border-top: 1px solid var(--border); padding-top: 1.2rem;">
+                <div class="insights-meta-details-row">
                   <div>
-                    <h3 style="font-size: 0.85rem; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.05em; margin-bottom: 0.5rem; font-weight: 700;">Metrics Detected</h3>
-                    <div id="idsMetrics" style="display: flex; flex-wrap: wrap; gap: 0.5rem;"></div>
+                    <h3 class="insights-meta-title">Metrics Detected</h3>
+                    <div id="idsMetrics" class="insights-tag-container"></div>
                   </div>
                   <div>
-                    <h3 style="font-size: 0.85rem; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.05em; margin-bottom: 0.5rem; font-weight: 700;">Dimensions Detected</h3>
-                    <div id="idsDimensions" style="display: flex; flex-wrap: wrap; gap: 0.5rem;"></div>
+                    <h3 class="insights-meta-title">Dimensions Detected</h3>
+                    <div id="idsDimensions" class="insights-tag-container"></div>
                   </div>
                   <div id="idsQualityFlagsWrap" style="display: none;">
-                    <h3 style="font-size: 0.85rem; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.05em; margin-bottom: 0.5rem; font-weight: 700;">Data Quality Flags</h3>
-                    <ul id="idsQualityFlags" style="margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; color: var(--warning);"></ul>
+                    <h3 class="insights-meta-title">Data Quality Flags</h3>
+                    <ul id="idsQualityFlags"></ul>
                   </div>
                 </div>
               </div>
@@ -469,10 +501,10 @@
 
             <!-- SECTION 2: Insights List -->
             <div class="insights-section">
-              <h2 class="insights-section-title" style="margin-bottom: 1rem;"><i class="ti ti-bulb"></i> Business Intelligence Insights</h2>
+              <h2 class="insights-section-title"><i class="ti ti-bulb"></i> Business Intelligence Insights</h2>
               
               <!-- Tab Bar Filter -->
-              <div class="insights-tabs-bar" id="insightsTabsBar" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 1.5rem;">
+              <div class="insights-tabs-bar" id="insightsTabsBar">
                 <button class="insights-tab-btn active" data-tab="all">
                   All <span class="insights-tab-badge" id="tab-badge-all">0</span>
                 </button>
@@ -497,12 +529,12 @@
               </div>
 
               <!-- Filter chips display -->
-              <div class="db-filters-bar" id="insFiltersBar" style="display: none; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--surface-2); border-radius: var(--radius-sm); border: 1px solid var(--border); margin-bottom: 1.5rem; font-size: 13px;">
-                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                  <span style="font-weight: 600; color: var(--text-secondary);"><i class="ti ti-filter" style="margin-right: 4px;"></i>Active Insight Filter:</span>
-                  <div id="insActiveFilterChips" style="display: flex; gap: 6px; flex-wrap: wrap;"></div>
+              <div class="db-filters-bar" id="insFiltersBar" style="display: none;">
+                <div class="db-filters-left">
+                  <span class="db-filters-title"><i class="ti ti-filter"></i>Active Insight Filter:</span>
+                  <div id="insActiveFilterChips" class="db-active-filter-chips"></div>
                 </div>
-                <button class="rm-cancel-btn" style="padding: 4px 10px; font-size: 12px; margin: 0; background: transparent; border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer;" onclick="clearAllInsightsFilters()">
+                <button class="db-clear-filters-btn" onclick="clearAllInsightsFilters()">
                   <i class="ti ti-filter-off"></i> Clear Filters
                 </button>
               </div>
@@ -513,9 +545,9 @@
             </div>
 
             <!-- Drill-down Details Table -->
-            <section class="overview-section" style="margin-top: 2.5rem; border-top: 1px solid var(--border); padding-top: 2rem;">
-              <div class="overview-section-heading" style="margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
-                <div style="display: flex; align-items: center; gap: 10px;">
+            <section class="overview-section with-top-border">
+              <div class="overview-section-heading has-actions">
+                <div class="overview-heading-left">
                   <span><i class="ti ti-table"></i></span>
                   <div>
                     <h2>Insight Drill-down Rows</h2>
@@ -524,14 +556,14 @@
                 </div>
                 
                 <!-- Table actions -->
-                <div class="db-table-toolbar" style="display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap;">
-                  <div class="rm-search-wrap" style="margin: 0; min-width: 200px;">
+                <div class="db-table-toolbar">
+                  <div class="rm-search-wrap db-table-search">
                     <i class="ti ti-search rm-search-icon"></i>
                     <input type="text" id="insTableSearchInput" class="rm-search-input" placeholder="Search rows..." oninput="onInsightsTableSearch()" />
                   </div>
                   
-                  <div class="overview-export-actions" style="margin: 0;">
-                    <button class="overview-export-btn" type="button" onclick="exportInsightsTable()" style="height: 38px; padding: 0 12px;">
+                  <div class="overview-export-actions no-margin">
+                    <button class="overview-export-btn db-export-btn" type="button" onclick="exportInsightsTable()">
                       <i class="ti ti-download"></i> Export Data
                     </button>
                   </div>
@@ -539,7 +571,7 @@
               </div>
 
               <!-- Table Wrap -->
-              <div class="overview-table-wrap" style="max-height: 400px; overflow-y: auto;">
+              <div class="overview-table-wrap db-table-wrap">
                 <table class="overview-schema-table" id="insTable">
                   <thead id="insTableHead"></thead>
                   <tbody id="insTableBody"></tbody>
@@ -547,12 +579,12 @@
               </div>
               
               <!-- Pagination -->
-              <div class="db-table-pagination" style="display: flex; justify-content: space-between; align-items: center; padding-top: 1rem; border-top: 1px solid var(--border); font-size: 13px; color: var(--text-secondary);">
+              <div class="db-table-pagination">
                 <div id="insTableTotalCount">Showing 0 of 0 entries</div>
-                <div style="display: flex; gap: 8px; align-items: center;">
-                  <button class="rm-cancel-btn" style="padding: 4px 10px; font-size: 12px; margin: 0; cursor: pointer;" id="insTablePrevBtn" onclick="changeInsightsPage(-1)">Previous</button>
+                <div class="db-pagination-controls">
+                  <button class="db-page-btn" id="insTablePrevBtn" onclick="changeInsightsPage(-1)">Previous</button>
                   <span id="insTablePageIndicator">Page 1 of 1</span>
-                  <button class="rm-cancel-btn" style="padding: 4px 10px; font-size: 12px; margin: 0; cursor: pointer;" id="insTableNextBtn" onclick="changeInsightsPage(1)">Next</button>
+                  <button class="db-page-btn" id="insTableNextBtn" onclick="changeInsightsPage(1)">Next</button>
                 </div>
               </div>
             </section>
@@ -766,20 +798,20 @@
             </div>
 
             <!-- MULTI-SHEET SELECT EMPTY STATE -->
-            <div id="multiSheetSelectEmpty" class="empty-state-inner" style="display:none; max-width: 450px;">
-              <div class="empty-state-icon" style="color: var(--primary);">
+            <div id="multiSheetSelectEmpty" class="empty-state-inner rm-multisheet-select-container" style="display:none;">
+              <div class="empty-state-icon u-text-primary">
                 <i class="ti ti-files" style="font-size: 32px;"></i>
               </div>
               <h2 class="empty-state-title">Select sheet to analyze</h2>
-              <p class="empty-state-subtitle" style="margin-bottom: 1.5rem;">This workbook contains multiple sheets. Please choose the worksheet you want to load.</p>
+              <p class="empty-state-subtitle u-mb-lg">This workbook contains multiple sheets. Please choose the worksheet you want to load.</p>
               
-              <div class="db-sheet-select-wrap" style="width: 100%; margin-bottom: 1.5rem; display: flex; flex-direction: column; align-items: stretch; gap: 8px;">
-                <label for="uploadSheetSelector" style="font-size: 13px; font-weight: 600; text-align: left; color: var(--text-secondary);">Sheet Name</label>
-                <select id="uploadSheetSelector" class="overview-export-select" style="padding: 10px 14px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--border); width: 100%; font-size: 14px;">
+              <div class="db-sheet-select-wrap-upload">
+                <label for="uploadSheetSelector" class="upload-sheet-select-label">Sheet Name</label>
+                <select id="uploadSheetSelector" class="overview-export-select upload-sheet-select-dropdown">
                 </select>
               </div>
               
-              <button class="overview-export-btn" id="uploadSheetBtn" style="width: 100%; justify-content: center; height: 42px;" onclick="loadSelectedExcelSheet()">
+              <button class="overview-export-btn upload-sheet-btn" id="uploadSheetBtn" onclick="loadSelectedExcelSheet()">
                 <i class="ti ti-check"></i> Load Worksheet
               </button>
             </div>
@@ -817,6 +849,6 @@
   <script src="{{ url_for('static', filename='error_boundary.js') }}"></script>
 
 
-  <script src="{{ url_for('static', filename='main.js') }}"></script>
+  <script src="{{ url_for('static', filename='main.js') }}?v=2"></script>
 </body>
 </html>

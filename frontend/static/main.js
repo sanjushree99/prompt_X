@@ -1,6 +1,8 @@
 /* ═══════════════════════════════════════════════════════════════
    STATE
 ════════════════════════════════════════════════════════════════ */
+const CHART_FONT_FAMILY = "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
+
 const state = {
   uploaded:    false,
   querying:    false,
@@ -650,30 +652,47 @@ async function fetchDashboardData() {
 }
 
 function renderDashboard(data) {
-  // 1. Render KPIs
-  const icons = {
-    "total_records": "ti-list-numbers",
-    "sum_value": "ti-sum",
-    "avg_value": "ti-math-avg",
-    "top_category": "ti-tags"
+  // 1. Render AI Executive Summary
+  const execSummaryCard = document.getElementById('dbExecSummaryCard');
+  const execSummaryText = document.getElementById('dbExecSummaryText');
+  if (execSummaryCard && execSummaryText) {
+    if (data.executive_summary) {
+      execSummaryText.textContent = data.executive_summary;
+      execSummaryCard.style.display = 'block';
+    } else {
+      execSummaryCard.style.display = 'none';
+    }
+  }
+
+  // 2. Render KPIs with dynamic icons
+  const getKpiIcon = (label) => {
+    const l = label.toLowerCase();
+    if (l.includes('revenue') || l.includes('sales') || l.includes('amount') || l.includes('price')) return 'ti-coin';
+    if (l.includes('profit') || l.includes('margin') || l.includes('growth')) return 'ti-trending-up-3';
+    if (l.includes('salary') || l.includes('cost') || l.includes('expense')) return 'ti-cash';
+    if (l.includes('customer') || l.includes('employee') || l.includes('patient') || l.includes('student') || l.includes('user')) return 'ti-users';
+    if (l.includes('order') || l.includes('purchase') || l.includes('transaction') || l.includes('units')) return 'ti-shopping-cart';
+    if (l.includes('stock') || l.includes('inventory') || l.includes('product')) return 'ti-box';
+    if (l.includes('accuracy') || l.includes('rate') || l.includes('score')) return 'ti-target-arrow';
+    return 'ti-calculator';
   };
   
   const deck = document.getElementById('dbKpiDeck');
-  if (deck) {
+  if (deck && data.kpis) {
     deck.innerHTML = data.kpis.map(kpi => `
-      <div class="overview-stat-card" style="display: flex; align-items: center; gap: 12px; padding: 16px;">
-        <div class="metric-icon-box" style="width: 42px; height: 42px; border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: center; background: var(--primary-dim); color: var(--primary); font-size: 18px;">
-          <i class="ti ${icons[kpi.id] || 'ti-calculator'}"></i>
+      <div class="overview-stat-card db-kpi-card">
+        <div class="db-kpi-icon-box">
+          <i class="ti ${getKpiIcon(kpi.label)}"></i>
         </div>
-        <div>
-          <span class="stat-label" style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; color: var(--text-muted); display: block;">${escHtml(kpi.label)}</span>
-          <strong class="stat-value" style="font-size: 18px; font-weight: 700; color: var(--text); display: block; margin-top: 2px;">${escHtml(kpi.value)}</strong>
+        <div class="db-kpi-info">
+          <span class="db-kpi-label">${escHtml(kpi.label)}</span>
+          <strong class="db-kpi-value">${escHtml(kpi.value)}</strong>
         </div>
       </div>
     `).join('');
   }
 
-  // 2. Render Active Filters
+  // 3. Render Active Filters
   const filtersBar = document.getElementById('dbFiltersBar');
   const chipsContainer = document.getElementById('dbActiveFilterChips');
   if (filtersBar && chipsContainer) {
@@ -691,41 +710,103 @@ function renderDashboard(data) {
     }
   }
 
-  // 3. Render Insights
+  // 4. Render Insights
   const insightsList = document.getElementById('dbInsightsList');
-  if (insightsList) {
-    const getInsightClass = (text) => {
-      const t = text.toLowerCase();
-      if (t.includes('quality') || t.includes('missing') || t.includes('duplicate')) return 'insight-quality';
-      if (t.includes('outlier')) return 'insight-outliers';
-      if (t.includes('concentration') || t.includes('dominant')) return 'insight-concentration';
-      if (t.includes('correlation')) return 'insight-correlation';
-      if (t.includes('trend')) return 'insight-trend';
-      return '';
-    };
-
-    const getInsightIcon = (text) => {
-      const t = text.toLowerCase();
-      if (t.includes('quality') || t.includes('missing') || t.includes('duplicate')) return 'ti-alert-triangle';
-      if (t.includes('outlier')) return 'ti-chart-candle';
-      if (t.includes('concentration') || t.includes('dominant')) return 'ti-chart-pie';
-      if (t.includes('correlation')) return 'ti-chart-dots';
-      if (t.includes('trend')) return 'ti-trending-up';
+  if (insightsList && data.insights) {
+    const getInsightIcon = (type) => {
+      const t = String(type).toUpperCase();
+      if (t.includes('ANOMALY') || t.includes('UNUSUAL')) return 'ti-alert-triangle';
+      if (t.includes('TREND') || t.includes('CHANGE')) return 'ti-trending-up';
+      if (t.includes('CORRELATION')) return 'ti-chart-dots';
+      if (t.includes('RECOMMENDATION') || t.includes('TO_DO')) return 'ti-bulb';
+      if (t.includes('TRUST') || t.includes('QUALITY')) return 'ti-shield-check';
+      if (t.includes('RISK')) return 'ti-shield-alert';
       return 'ti-info-circle';
     };
 
-    insightsList.innerHTML = data.insights.map(ins => `
-      <div class="db-insight-card ${getInsightClass(ins)}">
-        <i class="ti ${getInsightIcon(ins)}"></i>
-        <div>${escHtml(ins)}</div>
-      </div>
-    `).join('');
+    insightsList.innerHTML = data.insights.map(ins => {
+      const severityClass = ins.severity ? `severity-${ins.severity.toLowerCase()}` : '';
+      const typeIcon = getInsightIcon(ins.type || ins.question || '');
+      return `
+        <div class="ins-card ${severityClass}" style="border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; background: var(--surface); display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px;">
+          <div class="ins-card-header" style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+            <span class="ins-card-title" style="font-weight: var(--fw-semibold); font-size: var(--fs-body-medium); color: var(--text); display: flex; align-items: center; gap: 6px;">
+              <i class="ti ${typeIcon}" style="color: var(--primary);"></i>
+              ${escHtml(ins.title || ins.question || 'Insight')}
+            </span>
+            <span style="font-size: var(--fs-caption); padding: 2px 6px; border-radius: 4px; font-weight: var(--fw-semibold); text-transform: uppercase;" class="severity-badge-${ins.severity ? ins.severity.toLowerCase() : 'low'}">
+              ${escHtml(ins.severity || 'LOW')}
+            </span>
+          </div>
+          <p style="font-size: var(--fs-body-small); color: var(--text-secondary); margin: 0; line-height: var(--lh-body);">
+            ${escHtml(ins.description)}
+          </p>
+          ${ins.evidence ? `
+            <div style="font-size: var(--fs-caption); color: var(--text-muted); background: var(--surface-hover); padding: 6px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border); font-family: monospace;">
+              <strong>Evidence:</strong> ${escHtml(ins.evidence)}
+            </div>
+          ` : ''}
+          ${ins.next_action && ins.next_action !== 'none' ? `
+            <div style="font-size: var(--fs-caption); color: var(--primary); display: flex; align-items: center; gap: 4px; margin-top: 4px;">
+              <i class="ti ti-arrow-right"></i> <strong>Next Action:</strong> ${escHtml(ins.next_action)}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }).join('');
   }
 
-  // 4. Render Recommended Charts
+  // 5. Render Data Quality Profile Panel & Clean Recommendations
+  const qualityRadial = document.getElementById('dbQualityRadial');
+  const qualityStatus = document.getElementById('dbQualityStatus');
+  const recsList = document.getElementById('dbQualityRecsList');
+  if (qualityRadial && qualityStatus && recsList && data.data_quality) {
+    const dq = data.data_quality;
+    qualityRadial.textContent = `${dq.score}%`;
+    
+    if (dq.score >= 85) {
+      qualityRadial.style.color = 'var(--success, #059669)';
+      qualityStatus.textContent = 'Excellent reliability';
+    } else if (dq.score >= 60) {
+      qualityRadial.style.color = 'var(--warning, #d97706)';
+      qualityStatus.textContent = 'Moderate quality alerts';
+    } else {
+      qualityRadial.style.color = '#ef4444';
+      qualityStatus.textContent = 'Low consistency. Clean recommended.';
+    }
+    
+    recsList.innerHTML = dq.recommendations.map(rec => {
+      let icon = 'ti-circle-check';
+      if (rec.type === 'dedupe') icon = 'ti-copy-off';
+      else if (rec.type === 'fill_null') icon = 'ti-edit';
+      else if (rec.type === 'format_date') icon = 'ti-calendar';
+      else if (rec.type === 'outliers') icon = 'ti-chart-candle';
+      
+      const quickLink = rec.fix_target && rec.fix_target !== 'none' ? `
+        <button onclick="navigateToCleaning('${escHtml(rec.fix_target)}')" style="margin-top: 4px; padding: 4px 8px; font-size: var(--fs-caption); font-weight: var(--fw-semibold); color: var(--primary); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg); cursor: pointer; display: flex; align-items: center; gap: 4px; width: fit-content;">
+          <i class="ti ti-wand"></i> Quick Clean
+        </button>
+      ` : '';
+      
+      return `
+        <div class="db-rec-item" style="padding: 10px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px;">
+          <span style="font-weight: var(--fw-semibold); font-size: var(--fs-body-small); color: var(--text); display: flex; align-items: center; gap: 6px;">
+            <i class="ti ${icon}" style="color: var(--primary);"></i>
+            ${escHtml(rec.action)}
+          </span>
+          <span style="font-size: var(--fs-caption); color: var(--text-secondary); line-height: 1.4;">
+            ${escHtml(rec.desc)}
+          </span>
+          ${quickLink}
+        </div>
+      `;
+    }).join('');
+  }
+
+  // 6. Render Recommended Charts
   renderDashboardCharts(data.chart_recommendations);
 
-  // 5. Render Source Table
+  // 7. Render Source Table
   const tableHead = document.getElementById('dbTableHead');
   const tableBody = document.getElementById('dbTableBody');
   if (tableHead && tableBody && data.table_data) {
@@ -741,13 +822,27 @@ function renderDashboard(data) {
     }).join('');
     tableHead.innerHTML = `<tr>${headers}</tr>`;
 
-    // Body
+    // Body with cell styling, null highlights, and text search match highlights
     if (data.table_data.rows.length === 0) {
       tableBody.innerHTML = `<tr><td colspan="${data.table_data.columns.length}" style="text-align: center; color: var(--text-muted); padding: 2rem;">No matching entries found</td></tr>`;
     } else {
       tableBody.innerHTML = data.table_data.rows.map(row => `
         <tr>
-          ${data.table_data.columns.map(col => `<td>${escHtml(String(row[col] !== undefined && row[col] !== null ? row[col] : ''))}</td>`).join('')}
+          ${data.table_data.columns.map(col => {
+            const rawVal = row[col];
+            const isEmpty = rawVal === undefined || rawVal === null || String(rawVal).trim() === '';
+            const formattedVal = isEmpty ? '<span class="overview-muted font-italic">null</span>' : escHtml(String(rawVal));
+            
+            let cellHtml = formattedVal;
+            if (!isEmpty && state.dashboardSearch) {
+              const searchEsc = escHtml(state.dashboardSearch);
+              const regex = new RegExp(`(${searchEsc.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')})`, 'gi');
+              cellHtml = formattedVal.replace(regex, '<mark style="background: rgba(253, 224, 71, 0.4); color: inherit; padding: 0 2px; border-radius: 2px;">$1</mark>');
+            }
+            
+            const cellStyle = isEmpty ? 'background: color-mix(in srgb, var(--warning, #d97706) 6%, transparent); font-style: italic;' : '';
+            return `<td style="${cellStyle}">${cellHtml}</td>`;
+          }).join('')}
         </tr>
       `).join('');
     }
@@ -774,6 +869,15 @@ function renderDashboard(data) {
   }
 }
 
+function navigateToCleaning(columnName) {
+  closeAllPages();
+  showReplaceMissingPage().then(() => {
+    if (columnName && columnName !== 'dataset') {
+      selectReplaceColumn(columnName);
+    }
+  });
+}
+
 function renderDashboardCharts(chartRecs) {
   const container = document.getElementById('dbChartsGrid');
   if (!container) return;
@@ -788,8 +892,8 @@ function renderDashboardCharts(chartRecs) {
 
   if (!chartRecs || chartRecs.length === 0) {
     container.innerHTML = `
-      <div style="grid-column: 1 / -1; padding: 3rem; text-align: center; color: var(--text-muted); border: 1px dashed var(--border); border-radius: var(--radius);">
-        <i class="ti ti-chart-bar-off" style="font-size: 36px; display: block; margin-bottom: 0.5rem; color: var(--text-faint);"></i>
+      <div class="db-charts-empty-state">
+        <i class="ti ti-chart-bar-off db-charts-empty-icon"></i>
         No visualizations could be recommended for this worksheet layout.
       </div>
     `;
@@ -812,8 +916,8 @@ function renderDashboardCharts(chartRecs) {
 
     const ctx = document.getElementById(`canvas_${chart.id}`).getContext('2d');
     const isDark = document.body.getAttribute('data-theme') === 'dark';
-    const gridColor = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)';
-    const textColor = isDark ? '#D1D1D1' : '#353740';
+    const gridColor = isDark ? 'rgba(51, 65, 85, 0.6)' : 'rgba(0, 0, 0, 0.06)';
+    const textColor = isDark ? '#CBD5E1' : '#4B5563';
 
     const palette = [
       'rgba(37, 99, 235, 0.8)',
@@ -838,12 +942,12 @@ function renderDashboardCharts(chartRecs) {
             position: 'bottom',
             labels: {
               color: textColor,
-              font: { family: 'Inter', size: 10 }
+              font: { family: CHART_FONT_FAMILY, size: 10 }
             }
           },
           tooltip: {
-            titleFont: { family: 'Inter', weight: 'bold' },
-            bodyFont: { family: 'Inter' }
+            titleFont: { family: CHART_FONT_FAMILY, weight: '600' },
+            bodyFont: { family: CHART_FONT_FAMILY }
           }
         },
         scales: {},
@@ -867,11 +971,11 @@ function renderDashboardCharts(chartRecs) {
       chartConfig.options.scales = {
         x: {
           grid: { color: gridColor },
-          ticks: { color: textColor, font: { family: 'Inter', size: 9 } }
+          ticks: { color: textColor, font: { family: CHART_FONT_FAMILY, size: 9 } }
         },
         y: {
           grid: { color: gridColor },
-          ticks: { color: textColor, font: { family: 'Inter', size: 9 } }
+          ticks: { color: textColor, font: { family: CHART_FONT_FAMILY, size: 9 } }
         }
       };
     }
@@ -893,13 +997,13 @@ function renderDashboardCharts(chartRecs) {
         display: true,
         text: chart.x_column.replace(/_/g, ' '),
         color: textColor,
-        font: { family: 'Inter', size: 10, weight: 'bold' }
+        font: { family: CHART_FONT_FAMILY, size: 10, weight: '600' }
       };
       chartConfig.options.scales.y.title = {
         display: true,
         text: chart.y_column.replace(/_/g, ' '),
         color: textColor,
-        font: { family: 'Inter', size: 10, weight: 'bold' }
+        font: { family: CHART_FONT_FAMILY, size: 10, weight: '600' }
       };
     } else if (chart.type === 'pie') {
       chartConfig.type = 'doughnut';
@@ -1254,14 +1358,14 @@ function renderInsights(insights) {
   const metricsContainer = document.getElementById('idsMetrics');
   const detectedMetrics = insights.dataset_summary.metrics || [];
   metricsContainer.innerHTML = detectedMetrics.map(m => `
-    <span class="overview-type-badge overview-type-num" style="padding: 4px 10px; border-radius: var(--radius-sm); font-size: 12px; font-weight: 600; background: var(--primary-dim); color: var(--primary);">${escHtml(m)}</span>
+    <span class="ins-metric-badge">${escHtml(m)}</span>
   `).join('');
 
   // Render Dimensions badges
   const dimensionsContainer = document.getElementById('idsDimensions');
   const detectedDimensions = insights.dataset_summary.dimensions || [];
   dimensionsContainer.innerHTML = detectedDimensions.map(d => `
-    <span class="overview-type-badge overview-type-text" style="padding: 4px 10px; border-radius: var(--radius-sm); font-size: 12px; font-weight: 600; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-secondary);">${escHtml(d)}</span>
+    <span class="ins-dimension-badge">${escHtml(d)}</span>
   `).join('');
 
   // Render Quality flags
@@ -1346,10 +1450,10 @@ function renderInsights(insights) {
   const grid = document.getElementById('insightsAgentGrid');
   if (filteredInsights.length === 0) {
     grid.innerHTML = `
-      <div style="grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4rem 2rem; text-align: center; background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius); color: var(--text-secondary);">
-        <i class="ti ti-bulb" style="font-size: 2.5rem; margin-bottom: 0.8rem; color: var(--text-muted);"></i>
-        <h3 style="font-size: 1.1rem; font-weight: 700; margin: 0 0 0.4rem 0;">No insights in this category</h3>
-        <p style="font-size: 0.85rem; color: var(--text-muted); margin: 0;">There are no findings matching this specific question.</p>
+      <div class="ins-empty-state">
+        <i class="ti ti-bulb ins-empty-icon"></i>
+        <h3 class="ins-empty-title">No insights in this category</h3>
+        <p class="ins-empty-desc">There are no findings matching this specific question.</p>
       </div>
     `;
     return;
@@ -1367,12 +1471,12 @@ function renderInsights(insights) {
     const isSelected = ins.id === state.selectedInsightId;
 
     return `
-      <div class="insights-card ${qBorderClass} ${isSelected ? 'selected' : ''}" id="ins-card-${ins.id}" style="position: relative; display: flex; flex-direction: column; gap: 1rem; padding: 1.5rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-sm); transition: transform 0.2s ease, box-shadow 0.2s ease;">
+      <div class="insights-card ${qBorderClass} ${isSelected ? 'selected' : ''}" id="ins-card-${ins.id}">
         
         <!-- Header row -->
-        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
-          <span style="font-size: 11px; font-weight: 700; color: var(--text-muted); font-family: var(--font-mono, monospace);">${escHtml(ins.id)}</span>
-          <div style="display: flex; gap: 6px; align-items: center;">
+        <div class="ins-card-header">
+          <span class="ins-card-id">${escHtml(ins.id)}</span>
+          <div class="ins-card-badges-container">
             <span class="question-badge">${escHtml(qLabel)}</span>
             <span class="impact-badge badge-${sevClass}">${escHtml(ins.severity)}</span>
             <span class="confidence-badge ${confClass}">${escHtml(confVal)}</span>
@@ -1380,40 +1484,40 @@ function renderInsights(insights) {
         </div>
 
         <!-- Title -->
-        <h3 style="font-size: 15px; font-weight: 700; margin: 0; color: var(--text); line-height: 1.3;">${escHtml(ins.title)}</h3>
+        <h3 class="ins-card-title">${escHtml(ins.title)}</h3>
 
         <!-- Description -->
-        <p style="font-size: 13px; line-height: 1.5; color: var(--text-secondary); margin: 0; flex-grow: 1;">${escHtml(ins.description)}</p>
+        <p class="ins-card-desc">${escHtml(ins.description)}</p>
 
         <!-- Mini Sparkline evidence chart if not none -->
         ${ins.chart_type && ins.chart_type !== 'none' ? `
-        <div class="ins-mini-chart-wrap" style="height: 100px; min-height: 100px;">
+        <div class="ins-mini-chart-wrap">
           <canvas id="chart_${ins.id}"></canvas>
         </div>
         ` : ''}
 
         <!-- Metadata Grid -->
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; padding: 0.8rem; background: var(--surface-2); border-radius: var(--radius-sm); border: 1px solid var(--border); font-size: 12px; line-height: 1.4;">
+        <div class="ins-card-meta-grid">
           <div>
-            <span style="color: var(--text-muted); display: block; font-size: 10px; text-transform: uppercase; font-weight: 600; letter-spacing: 0.02em;">Metric</span>
-            <strong style="color: var(--text);">${formatMetadataValue(ins.metric)}</strong>
+            <span class="ins-card-meta-label">Metric</span>
+            <strong class="ins-card-meta-value">${formatMetadataValue(ins.metric)}</strong>
           </div>
           <div>
-            <span style="color: var(--text-muted); display: block; font-size: 10px; text-transform: uppercase; font-weight: 600; letter-spacing: 0.02em;">Dimension</span>
-            <strong style="color: var(--text);">${formatMetadataValue(ins.dimension)}</strong>
+            <span class="ins-card-meta-label">Dimension</span>
+            <strong class="ins-card-meta-value">${formatMetadataValue(ins.dimension)}</strong>
           </div>
           <div>
-            <span style="color: var(--text-muted); display: block; font-size: 10px; text-transform: uppercase; font-weight: 600; letter-spacing: 0.02em;">Period</span>
-            <strong style="color: var(--text);">${formatMetadataValue(ins.period)}</strong>
+            <span class="ins-card-meta-label">Period</span>
+            <strong class="ins-card-meta-value">${formatMetadataValue(ins.period)}</strong>
           </div>
           <div>
-            <span style="color: var(--text-muted); display: block; font-size: 10px; text-transform: uppercase; font-weight: 600; letter-spacing: 0.02em;">Magnitude</span>
-            <strong style="color: var(--text);">${formatMetadataValue(ins.magnitude)}</strong>
+            <span class="ins-card-meta-label">Magnitude</span>
+            <strong class="ins-card-meta-value">${formatMetadataValue(ins.magnitude)}</strong>
           </div>
         </div>
 
         <!-- Evidence -->
-        <div style="border-top: 1px solid var(--border); padding-top: 0.8rem; font-size: 12px; color: var(--text-muted); line-height: 1.5; margin-bottom: 0.5rem;">
+        <div class="ins-card-evidence">
           <strong>Evidence:</strong> ${parseSimpleMarkdown(ins.evidence)}
         </div>
 
@@ -1478,8 +1582,8 @@ function renderInsights(insights) {
 function drawSparkline(canvas, insId, chartType, labels, data, metricLabel) {
   const ctx = canvas.getContext('2d');
   const isDark = document.body.getAttribute('data-theme') === 'dark';
-  const textColor = isDark ? '#9B9B9B' : '#6E6E80';
-  const gridColor = isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.04)';
+  const textColor = isDark ? '#CBD5E1' : '#4B5563';
+  const gridColor = isDark ? 'rgba(51, 65, 85, 0.6)' : 'rgba(0, 0, 0, 0.04)';
 
   const accentColor = '#2563EB';
 
@@ -1490,18 +1594,18 @@ function drawSparkline(canvas, insId, chartType, labels, data, metricLabel) {
       plugins: {
         legend: { display: false },
         tooltip: {
-          titleFont: { family: 'Inter', size: 9 },
-          bodyFont: { family: 'Inter', size: 9 }
+          titleFont: { family: CHART_FONT_FAMILY, size: 9 },
+          bodyFont: { family: CHART_FONT_FAMILY, size: 9 }
         }
       },
       scales: {
         x: {
           grid: { display: false },
-          ticks: { color: textColor, font: { family: 'Inter', size: 8 } }
+          ticks: { color: textColor, font: { family: CHART_FONT_FAMILY, size: 8 } }
         },
         y: {
           grid: { color: gridColor },
-          ticks: { color: textColor, font: { family: 'Inter', size: 8 } }
+          ticks: { color: textColor, font: { family: CHART_FONT_FAMILY, size: 8 } }
         }
       }
     }

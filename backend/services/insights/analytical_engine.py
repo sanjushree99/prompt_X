@@ -54,7 +54,8 @@ Start your response directly with `{` and end with `}`.
     "dimensions": ["region", "product_category"],
     "trust_score": 92,
     "forecast_safety_status": "e.g. Safe / Insufficient Periods",
-    "data_quality_flags": ["5% null values in column margin", "3 duplicate rows removed"]
+    "data_quality_flags": ["5% null values in column margin", "3 duplicate rows removed"],
+    "executive_summary": "A 3-sentence executive summary paragraph summarizing the key trends, concentration, quality, and recommendations based on the statistics."
   },
   "insights": [
     {
@@ -265,8 +266,8 @@ PRECOMPUTED SYSTEM RESULTS:
 - Forecast Safety: Available={forecast_available}, Reason='{forecast_reason}'
 - IQR Outlier Thresholds: {json.dumps(outliers_summary)}
 
-DATA SAMPLE (First 20 rows):
-{df.head(20).to_csv(index=False)}
+DATA SAMPLE (First 5 rows):
+{df.head(5).to_csv(index=False)}
 """
 
     current_iso = datetime.datetime.utcnow().isoformat() + "Z"
@@ -322,3 +323,168 @@ DATA SAMPLE (First 20 rows):
     except Exception as exc:
         logger.exception("Failed calling Groq or parsing insights: %s", exc)
         return {"success": False, "error": f"Failed to generate insights: {exc}"}
+
+
+_CLASSIFY_CACHE = {}
+
+def classify_dataset_domain_and_kpis(df: pd.DataFrame, schema: dict) -> dict:
+    """
+    Categorizes the dataset domain and defines context-aware KPI cards.
+    """
+    from backend.utils.active_dataset_store import get_active_schema
+    try:
+        ds_key = str(get_active_schema())
+    except Exception:
+        ds_key = None
+
+    if ds_key and ds_key in _CLASSIFY_CACHE:
+        return _CLASSIFY_CACHE[ds_key]
+
+    # Get a small sample string of the dataset
+    preview_csv = df.head(5).to_csv(index=False)
+    
+    prompt = f"""You are an elite data science advisor.
+Analyze the following schema and data sample:
+
+SCHEMA:
+{json.dumps(schema)}
+
+DATA SAMPLE (First 5 rows):
+{preview_csv}
+
+Classify the dataset domain and suggest 3 to 4 contextually relevant business KPIs.
+Return ONLY this JSON object. Do NOT wrap it in markdown block quotes. Use the exact column names.
+
+```json
+{{
+  "domain": "Sales | Finance | Healthcare | Education | Retail | HR | Marketing | Logistics | Manufacturing | IoT | Customer | Generic",
+  "main_metrics": ["col1", "col2"],
+  "main_dimensions": ["col3", "col4"],
+  "kpis": [
+    {{
+      "label": "e.g. Total Revenue",
+      "column": "column_name",
+      "agg": "SUM | AVG | COUNT | MIN | MAX",
+      "format": "currency | number | percentage"
+    }}
+  ]
+}}
+```
+"""
+
+    try:
+        response = _client.chat.completions.create(
+            model=GROQ_MODEL,
+            messages=[
+                {"role": "system", "content": "You are a precise data classification system. Output JSON directly."},
+                {"role": "user", "content": prompt}
+            ],
+            temperature=0.1,
+            max_tokens=1000,
+            response_format={"type": "json_object"}
+        )
+        resp_text = response.choices[0].message.content.strip()
+        
+        # Clean any JSON blocks if LLM accidentally outputs them
+        if resp_text.startswith("```"):
+            resp_text = re.sub(r"^```(?:json)?\s*", "", resp_text)
+            resp_text = re.sub(r"\s*```$", "", resp_text)
+        resp_text = resp_text.strip()
+        
+        classification = json.loads(resp_text)
+        
+        if ds_key:
+            _CLASSIFY_CACHE[ds_key] = classification
+            
+        return classification
+    except Exception as e:
+        logger.warning("Failed classifying dataset domain and KPIs: %s", e)
+        # Fallback classification
+        num_cols = [c for c, t in schema.items() if t == "NUM"]
+        first_num = num_cols[0] if num_cols else "none"
+        return {
+            "domain": "Generic",
+            "main_metrics": num_cols,
+            "main_dimensions": [c for c, t in schema.items() if t in ("TEXT", "DATE")],
+            "kpis": [
+                {"label": "Average Value", "column": first_num, "agg": "AVG", "format": "number"}
+            ] if first_num != "none" else []
+        }
+
+def generate_dynamic_kpis(df: pd.DataFrame, schema: dict) -> list[dict]:
+    classification = classify_dataset_domain_and_kpis(df, schema)
+    kpi_specs = classification.get("kpis", [])
+    
+    kpis_output = []
+    # Always put Total Records as the first KPI card
+    kpis_output.append({
+        "id": "total_records",
+        "label": "Total Records",
+        "value": f"{len(df):,}"
+    })
+    
+    # Process recommended KPIs
+    for idx, spec in enumerate(kpi_specs[:3]):  # limit to 3 recommended domain metrics + 1 count = 4 cards
+        col = spec.get("column")
+        label = spec.get("label")
+        agg = spec.get("agg")
+        fmt = spec.get("format")
+        
+        if not col or col not in df.columns:
+            continue
+            
+        try:
+            series = df[col].dropna()
+            if series.empty:
+                val = 0
+            else:
+                if agg == "SUM":
+                    val = float(series.sum())
+                elif agg == "AVG":
+                    val = float(series.mean())
+                elif agg == "MIN":
+                    val = float(series.min())
+                elif agg == "MAX":
+                    val = float(series.max())
+                elif agg == "COUNT":
+                    val = int(series.nunique())
+                else:
+                    val = float(series.sum())
+            
+            # Formatting
+            if fmt == "currency":
+                val_str = f"${val:,.2f}"
+            elif fmt == "percentage":
+                val_str = f"{val:.1f}%"
+            else:
+                val_str = f"{val:,.0f}" if val.is_integer() else f"{val:,.2f}" if isinstance(val, float) else str(val)
+                
+            kpis_output.append({
+                "id": f"kpi_{idx+1}",
+                "label": label,
+                "value": val_str
+            })
+        except Exception as e:
+            logger.warning("Error computing KPI %s: %s", label, e)
+            
+    # If we couldn't get any extra KPI cards, let's generate generic fallbacks
+    if len(kpis_output) < 3:
+        num_cols = [c for c, t in schema.items() if t == "NUM" and c in df.columns]
+        for idx, col in enumerate(num_cols[:2]):
+            try:
+                series = df[col].dropna()
+                if not series.empty:
+                    kpis_output.append({
+                        "id": f"kpi_fallback_sum_{idx}",
+                        "label": f"Total {col.replace('_', ' ').title()}",
+                        "value": f"{series.sum():,.2f}"
+                    })
+                    kpis_output.append({
+                        "id": f"kpi_fallback_avg_{idx}",
+                        "label": f"Average {col.replace('_', ' ').title()}",
+                        "value": f"{series.mean():,.2f}"
+                    })
+            except Exception:
+                pass
+                
+    return kpis_output[:4]

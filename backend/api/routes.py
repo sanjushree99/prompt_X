@@ -615,7 +615,7 @@ def get_dashboard_data():
 
     from backend.utils.active_dataset_store import get_master_schema, get_active_connection, TABLE_NAME
     from backend.services.recommender_service import get_recommended_charts, build_where_clause
-    from backend.services.insight_engine_service import generate_dashboard_insights
+    from backend.services.insights.analytical_engine import generate_dynamic_kpis, generate_analytical_insights
 
     schema = get_master_schema() or {}
 
@@ -636,52 +636,15 @@ def get_dashboard_data():
                 else:
                     where_clause = "WHERE (" + " OR ".join(search_parts) + ")"
 
-        cur = conn.cursor()
-        
-        # Count total matching rows
-        cur.execute(f"SELECT COUNT(*) FROM {TABLE_NAME} {where_clause}", params)
-        rows_count = cur.fetchone()[0]
+        # Load filtered dataframe for pagination and KPIs
+        df_filtered = pd.read_sql_query(f"SELECT * FROM {TABLE_NAME} {where_clause}", conn, params=params)
+        rows_count = len(df_filtered)
 
-        # KPIs list
-        kpis = [
-            {"id": "total_records", "label": "Total Records", "value": f"{rows_count:,}"}
-        ]
-
-        num_cols = [c for c, t in schema.items() if t == "NUM"]
-        if num_cols:
-            first_num = num_cols[0]
-            cur.execute(f"SELECT SUM(\"{first_num}\"), AVG(\"{first_num}\") FROM {TABLE_NAME} {where_clause}", params)
-            sum_val, avg_val = cur.fetchone()
-            kpis.append({
-                "id": "sum_value",
-                "label": f"Total {first_num.replace('_', ' ').title()}",
-                "value": f"{sum_val:,.2f}" if sum_val is not None else "0.00"
-            })
-            kpis.append({
-                "id": "avg_value",
-                "label": f"Average {first_num.replace('_', ' ').title()}",
-                "value": f"{avg_val:,.2f}" if avg_val is not None else "0.00"
-            })
-
-        text_cols = [c for c, t in schema.items() if t == "TEXT"]
-        if text_cols and num_cols:
-            first_text = text_cols[0]
-            first_num = num_cols[0]
-            cur.execute(f"""
-                SELECT "{first_text}", SUM("{first_num}") as tot
-                FROM {TABLE_NAME}
-                {where_clause}
-                GROUP BY "{first_text}"
-                ORDER BY tot DESC
-                LIMIT 1
-            """, params)
-            row = cur.fetchone()
-            if row:
-                kpis.append({
-                    "id": "top_category",
-                    "label": f"Top {first_text.replace('_', ' ').title()}",
-                    "value": f"{row[0]} ({row[1]:,.2f})"
-                })
+        # Dynamic KPIs based on filtered dataframe
+        if not df_filtered.empty:
+            kpis = generate_dynamic_kpis(df_filtered, schema)
+        else:
+            kpis = [{"id": "total_records", "label": "Total Records", "value": "0"}]
 
         # Pagination & Sorting for drill-down table
         order_by_clause = ""
@@ -691,7 +654,7 @@ def get_dashboard_data():
             order_by_clause = f'ORDER BY "{sort_column}" {sort_dir}'
 
         offset = (page - 1) * page_size
-        
+        cur = conn.cursor()
         cur.execute(f"""
             SELECT * FROM {TABLE_NAME}
             {where_clause}
@@ -710,17 +673,102 @@ def get_dashboard_data():
         rows_count = 0
         colnames = []
         cleaned_table_rows = []
+        df_filtered = pd.DataFrame()
 
-    # Get charts & insights (based on dashboard filters, not page search)
+    # Get charts (based on dashboard filters, not page search)
     chart_recs = get_recommended_charts(schema, filters)
-    insights = generate_dashboard_insights(schema, filters)
+    
+    # Generate rich AI Insights & Executive Summary
+    try:
+        insights_payload = generate_analytical_insights()
+        success = insights_payload.get("success", False)
+    except Exception as exc:
+        logger.error("Failed to generate analytical insights: %s", exc)
+        insights_payload = {}
+        success = False
+
+    if success:
+        dataset_summary = insights_payload.get("dataset_summary", {})
+        executive_summary = dataset_summary.get("executive_summary", "No AI executive summary available.")
+        domain = dataset_summary.get("domain", "Generic")
+        trust_score = dataset_summary.get("trust_score", 100)
+        dq_flags = dataset_summary.get("data_quality_flags", [])
+        rich_insights = insights_payload.get("insights", [])
+    else:
+        executive_summary = "An AI executive summary could not be generated for this dataset."
+        domain = "Generic"
+        trust_score = 100
+        dq_flags = []
+        rich_insights = []
+
+    # Compile data quality clean suggestions
+    recs = []
+    if not df_filtered.empty:
+        # Duplicates check
+        dupes = int(df_filtered.duplicated().sum())
+        if dupes > 0:
+            recs.append({
+                "action": "Remove duplicate records",
+                "desc": f"Detected {dupes:,} duplicate rows. Deduplicate the records to ensure mathematical accuracy.",
+                "type": "dedupe",
+                "confidence": "HIGH",
+                "fix_target": "dataset"
+            })
+        
+        # Missing values check
+        for col in df_filtered.columns:
+            nulls = int(df_filtered[col].isna().sum())
+            if nulls > 0:
+                pct = (nulls / len(df_filtered)) * 100
+                recs.append({
+                    "action": f"Fill missing values in '{col}'",
+                    "desc": f"Column '{col}' has {nulls:,} missing cells ({pct:.1f}%). Replace with calculations (mean/median/constant).",
+                    "type": "fill_null",
+                    "confidence": "HIGH",
+                    "fix_target": col
+                })
+
+        # Outliers check
+        numeric_cols = [c for c, t in schema.items() if t == "NUM"]
+        for col in numeric_cols:
+            if col in df_filtered.columns:
+                series = df_filtered[col].dropna()
+                if len(series) > 4:
+                    q1, q3 = series.quantile(0.25), series.quantile(0.75)
+                    iqr = q3 - q1
+                    if iqr > 0:
+                        outliers = int(((series < q1 - 1.5 * iqr) | (series > q3 + 1.5 * iqr)).sum())
+                        if outliers > 0:
+                            recs.append({
+                                "action": f"Handle outliers in '{col}'",
+                                "desc": f"Detected {outliers:,} statistical outliers. Clip extreme values to valid thresholds.",
+                                "type": "outliers",
+                                "confidence": "MEDIUM",
+                                "fix_target": col
+                            })
+
+    if not recs:
+        recs.append({
+            "action": "No structural issues detected",
+            "desc": "Dataset data quality is excellent. No formatting fixes are recommended.",
+            "type": "info",
+            "confidence": "HIGH",
+            "fix_target": "none"
+        })
 
     return jsonify({
         "success": True,
         "rows_count": rows_count,
         "kpis": kpis,
         "chart_recommendations": chart_recs,
-        "insights": insights,
+        "domain": domain,
+        "executive_summary": executive_summary,
+        "data_quality": {
+            "score": trust_score,
+            "flags": dq_flags,
+            "recommendations": recs
+        },
+        "insights": rich_insights,
         "table_data": {
             "columns": colnames,
             "rows": cleaned_table_rows,
