@@ -1,4 +1,4 @@
-# PromptX — Conversational Data Analysis Platform
+# Prompt_X — Conversational Data Analysis Platform
 
 > **Transform raw datasets into actionable insights using natural language — no SQL, no coding, no complexity.**
 
@@ -316,5 +316,5 @@ This project is licensed under the MIT License - see the LICENSE file for detail
 ---
 
 <p align="center">
-  <strong>PromptX</strong> — <em>Talk to your data. Get answers. No SQL needed.</em>
+  <strong>Prompt_X</strong> — <em>Talk to your data. Get answers. No SQL needed.</em>
 </p>
